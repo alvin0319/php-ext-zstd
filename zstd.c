@@ -406,10 +406,12 @@ ZEND_END_ARG_INFO()
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_MASK_EX(arginfo_zstd_uncompress_add, 0, 2, MAY_BE_STRING|MAY_BE_FALSE)
     ZEND_ARG_OBJ_INFO(0, context, Zstd\\UnCompress\\Context, 0)
     ZEND_ARG_TYPE_INFO(0, data, IS_STRING, 0)
+    ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, max_length, IS_LONG, 0, "0")
 #else
 ZEND_BEGIN_ARG_INFO_EX(arginfo_zstd_uncompress_add, 0, 0, 2)
     ZEND_ARG_INFO(0, context)
     ZEND_ARG_INFO(0, data)
+    ZEND_ARG_INFO(0, max_length)
 #endif
 ZEND_END_ARG_INFO()
 
@@ -770,6 +772,7 @@ ZEND_FUNCTION(zstd_uncompress_add)
 {
     php_zstd_context *ctx;
     zend_string *input;
+    zend_long max_length = 0;
     smart_str out = {0};
 #if PHP_VERSION_ID >= 80000
     zend_object *obj;
@@ -777,14 +780,22 @@ ZEND_FUNCTION(zstd_uncompress_add)
     zval *obj;
 #endif
 
-    ZEND_PARSE_PARAMETERS_START(2, 2)
+    ZEND_PARSE_PARAMETERS_START(2, 3)
 #if PHP_VERSION_ID >= 80000
         Z_PARAM_OBJ_OF_CLASS(obj, php_zstd_uncompress_context_ce)
 #else
         Z_PARAM_OBJECT_OF_CLASS(obj, php_zstd_uncompress_context_ce)
 #endif
         Z_PARAM_STR(input)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_LONG(max_length)
     ZEND_PARSE_PARAMETERS_END_EX(RETURN_FALSE);
+
+    if (max_length < 0) {
+        ZSTD_WARNING("max length (" ZEND_LONG_FMT ")"
+            " must be greater than or equal to 0", max_length);
+        RETURN_FALSE;
+    }
 
 #if PHP_VERSION_ID >= 80000
     ctx = php_zstd_context_from_obj(obj);
@@ -797,15 +808,9 @@ ZEND_FUNCTION(zstd_uncompress_add)
     }
 
     ZSTD_inBuffer in = { ZSTR_VAL(input), ZSTR_LEN(input), 0 };
-    size_t res = 1;
-    const size_t grow = ZSTD_DStreamOutSize();
+    size_t res;
 
-    while (in.pos < in.size && res > 0) {
-        if (ctx->output.pos == ctx->output.size) {
-            ctx->output.size += grow;
-            ctx->output.dst = erealloc(ctx->output.dst, ctx->output.size);
-        }
-
+    do {
         ctx->output.pos = 0;
         res = ZSTD_decompressStream(ctx->dctx, &ctx->output, &in);
         if (ZSTD_isError(res)) {
@@ -814,8 +819,17 @@ ZEND_FUNCTION(zstd_uncompress_add)
             RETURN_FALSE;
         }
 
+        size_t out_len = out.s ? ZSTR_LEN(out.s) : 0;
+        if (max_length > 0
+            && out_len + ctx->output.pos > (size_t) max_length) {
+            ZSTD_WARNING("uncompressed data exceeds max length ("
+                         ZEND_LONG_FMT ")", max_length);
+            smart_str_free(&out);
+            RETURN_FALSE;
+        }
+
         smart_str_appendl(&out, ctx->output.dst, ctx->output.pos);
-    }
+    } while (in.pos < in.size || ctx->output.pos == ctx->output.size);
 
     RETVAL_STR(smart_str_extract(&out));
 }
