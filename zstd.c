@@ -396,9 +396,11 @@ ZEND_END_ARG_INFO()
 #if PHP_VERSION_ID >= 80000
 ZEND_BEGIN_ARG_WITH_RETURN_OBJ_TYPE_MASK_EX(arginfo_zstd_uncompress_init, 0, 0, Zstd\\UnCompress\\Context, MAY_BE_FALSE)
     ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, dict, IS_STRING, 1, "null")
+    ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, window_log_max, IS_LONG, 0, "0")
 #else
 ZEND_BEGIN_ARG_INFO_EX(arginfo_zstd_uncompress_init, 0, 0, 0)
     ZEND_ARG_INFO(0, dict)
+    ZEND_ARG_INFO(0, window_log_max)
 #endif
 ZEND_END_ARG_INFO()
 
@@ -752,10 +754,12 @@ ZEND_FUNCTION(zstd_compress_add)
 ZEND_FUNCTION(zstd_uncompress_init)
 {
     zend_string *dict = NULL;
+    zend_long window_log_max = 0;
 
-    ZEND_PARSE_PARAMETERS_START(0, 1)
+    ZEND_PARSE_PARAMETERS_START(0, 2)
         Z_PARAM_OPTIONAL
         Z_PARAM_STR_OR_NULL(dict)
+        Z_PARAM_LONG(window_log_max)
     ZEND_PARSE_PARAMETERS_END_EX(RETURN_FALSE);
 
     PHP_ZSTD_CONTEXT_OBJ_INIT_OF_CLASS(php_zstd_uncompress_context_ce);
@@ -763,6 +767,20 @@ ZEND_FUNCTION(zstd_uncompress_init)
     if (php_zstd_context_create_decompress(ctx, dict) != SUCCESS) {
         zval_ptr_dtor(return_value);
         RETURN_FALSE;
+    }
+
+    if (window_log_max != 0) {
+        ZSTD_bounds bounds = ZSTD_dParam_getBounds(ZSTD_d_windowLogMax);
+        if (window_log_max < bounds.lowerBound
+            || window_log_max > bounds.upperBound) {
+            ZSTD_WARNING("window log max (" ZEND_LONG_FMT ")"
+                " must be within %d..%d or 0",
+                window_log_max, bounds.lowerBound, bounds.upperBound);
+            zval_ptr_dtor(return_value);
+            RETURN_FALSE;
+        }
+        ZSTD_DCtx_setParameter(ctx->dctx, ZSTD_d_windowLogMax,
+                               (int) window_log_max);
     }
 }
 
