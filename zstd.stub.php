@@ -46,7 +46,7 @@ namespace {
 
   function zstd_uncompress_init(?string $dict = null, int $window_log_max = 0): Zstd\UnCompress\Context|false {}
 
-  function zstd_uncompress_add(Zstd\UnCompress\Context $context, string $data): string|false {}
+  function zstd_uncompress_add(Zstd\UnCompress\Context $context, string $data, int $max_length = 0): string|false {}
 
 }
 
@@ -68,7 +68,7 @@ namespace Zstd {
 
   function uncompress_init(?string $dict = null, int $window_log_max = 0): UnCompress\Context|false {}
 
-  function uncompress_add(UnCompress\Context $context, string $data): string|false {}
+  function uncompress_add(UnCompress\Context $context, string $data, int $max_length = 0): string|false {}
 
 }
 
