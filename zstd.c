@@ -373,10 +373,12 @@ ZEND_END_ARG_INFO()
 ZEND_BEGIN_ARG_WITH_RETURN_OBJ_TYPE_MASK_EX(arginfo_zstd_compress_init, 0, 0, Zstd\\Compress\\Context, MAY_BE_FALSE)
     ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, level, IS_LONG, 0, "ZSTD_COMPRESS_LEVEL_DEFAULT")
     ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, dict, IS_STRING, 1, "null")
+    ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, window_log, IS_LONG, 0, "0")
 #else
 ZEND_BEGIN_ARG_INFO_EX(arginfo_zstd_compress_init, 0, 0, 0)
     ZEND_ARG_INFO(0, level)
     ZEND_ARG_INFO(0, dict)
+    ZEND_ARG_INFO(0, window_log)
 #endif
 ZEND_END_ARG_INFO()
 
@@ -679,11 +681,13 @@ ZEND_FUNCTION(zstd_compress_init)
 {
     zend_long level = ZSTD_CLEVEL_DEFAULT;
     zend_string *dict = NULL;
+    zend_long window_log = 0;
 
-    ZEND_PARSE_PARAMETERS_START(0, 2)
+    ZEND_PARSE_PARAMETERS_START(0, 3)
         Z_PARAM_OPTIONAL
         Z_PARAM_LONG(level)
         Z_PARAM_STR_OR_NULL(dict)
+        Z_PARAM_LONG(window_log)
     ZEND_PARSE_PARAMETERS_END_EX(RETURN_FALSE);
 
     if (!zstd_check_compress_level(level)) {
@@ -695,6 +699,18 @@ ZEND_FUNCTION(zstd_compress_init)
     if (php_zstd_context_create_compress(ctx, level, dict) != SUCCESS) {
         zval_ptr_dtor(return_value);
         RETURN_FALSE;
+    }
+
+    if (window_log != 0) {
+        ZSTD_bounds bounds = ZSTD_cParam_getBounds(ZSTD_c_windowLog);
+        if (window_log < bounds.lowerBound || window_log > bounds.upperBound) {
+            ZSTD_WARNING("window log (" ZEND_LONG_FMT ")"
+                " must be within %d..%d or 0",
+                window_log, bounds.lowerBound, bounds.upperBound);
+            zval_ptr_dtor(return_value);
+            RETURN_FALSE;
+        }
+        ZSTD_CCtx_setParameter(ctx->cctx, ZSTD_c_windowLog, (int) window_log);
     }
 }
 

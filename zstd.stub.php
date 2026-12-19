@@ -40,7 +40,7 @@ namespace {
   /** @deprecated */
   function zstd_uncompress_dict(string $data, string $dict): string|false {}
 
-  function zstd_compress_init(int $level = ZSTD_COMPRESS_LEVEL_DEFAULT, ?string $dict = null): Zstd\Compress\Context|false {}
+  function zstd_compress_init(int $level = ZSTD_COMPRESS_LEVEL_DEFAULT, ?string $dict = null, int $window_log = 0): Zstd\Compress\Context|false {}
 
   function zstd_compress_add(Zstd\Compress\Context $context, string $data, bool $end = false): string|false {}
 
@@ -62,7 +62,7 @@ namespace Zstd {
   /** @deprecated */
   function uncompress_dict(string $data, string $dict): string|false {}
 
-  function compress_init(int $level = ZSTD_COMPRESS_LEVEL_DEFAULT, ?string $dict = null): Compress\Context|false {}
+  function compress_init(int $level = ZSTD_COMPRESS_LEVEL_DEFAULT, ?string $dict = null, int $window_log = 0): Compress\Context|false {}
 
   function compress_add(Compress\Context $context, string $data, bool $end = false): string|false {}
 
